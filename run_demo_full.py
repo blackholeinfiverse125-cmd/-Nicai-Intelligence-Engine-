@@ -8,7 +8,8 @@ from datetime import datetime, timezone
 
 from samachar_input_adapter import load_data, convert_to_signals
 from validator import validate_signal
-from sanskar_engine import analyze_signal, analyze_patterns
+from sanskar_engine import analyze_patterns
+from integration_adapter import run_engine
 from error_handler import error_response, validate_basic_input
 
 
@@ -98,7 +99,9 @@ def run_demo():
             log_data("validation_logs.json", "VALIDATION", validation)
 
             # ANALYSIS
-            analysis = analyze_signal(signal)
+            from integration_adapter import run_engine
+
+            analysis = run_engine(signal)
 
             if not isinstance(analysis, dict) or analysis.get("status") == "ERROR":
                 continue
@@ -117,9 +120,8 @@ def run_demo():
                 "risk_level": analysis.get("risk_level"),
                 "anomaly_score": analysis.get("anomaly_score"),
                 "anomaly_type": analysis.get("anomaly_type"),
+                "explanation": analysis.get("explanation"),   # ✅ ADD
                 "recommendation_signal": recommendation,
-                "latitude": signal.get("latitude"),
-                "longitude": signal.get("longitude")
             }
 
             processed_outputs.append(output)
@@ -133,13 +135,14 @@ def run_demo():
                 high += 1
 
             log_data("anomaly_logs.json", "ANALYSIS", output)
-
-        print("✅ Processing complete\n")
+            print("\n--- SAMPLE OUTPUT ---")
+            print(json.dumps(output))
+        print(" Processing complete\n")
 
         # -----------------------------
         # SUMMARY
         # -----------------------------
-        print("📊 SUMMARY:")
+        print(" SUMMARY:")
         print(f"LOW: {low}")
         print(f"MEDIUM: {medium}")
         print(f"HIGH: {high}\n")
@@ -178,7 +181,8 @@ def run_demo():
         print("🚀 Launching API server...")
 
         # 🔥 SINGLE COMMAND FIX
-        os.system("uvicorn main:app --reload")
+        print("Run this manually:")
+        print("uvicorn main:app --reload")
 
         # -----------------------------
         # STEP 6 — Instructions

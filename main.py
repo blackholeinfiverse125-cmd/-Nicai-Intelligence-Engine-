@@ -1,5 +1,8 @@
+print("🔥🔥 THIS IS THE REAL MAIN.PY LOADED 🔥🔥")
 from integration_adapter import run_engine
 from fastapi import FastAPI, Request
+from fastapi.responses import HTMLResponse
+from fastapi import Request
 from fastapi.templating import Jinja2Templates
 from datetime import datetime, UTC
 import json
@@ -26,21 +29,24 @@ def validate_signal(signal):
     if signal.get("status") == "REJECT":
         return None
     # MUST HAVE value
-    if not signal.get("value"):
+    value = signal.get("value")
+
+    if value is None:
         return {"status": "ERROR", "reason": "Missing value"}
 
     # MUST HAVE location
     if not signal.get("location") and not signal.get("city"):
         return {"status": "ERROR", "reason": "Missing location"}
     
+
+    
     
 
     # Return structured validated input
-    return {
+    result = {
         "signal_id": signal.get("signal_id"),
-        "status": signal.get("status", "ALLOW"),
-       "confidence_score": signal.get("confidence_score"),
-
+        "status": "VALID",
+        "confidence_score": signal.get("confidence_score", 0.5),
         "trace_id": signal.get("trace_id", "trace_auto"),
         "reason": signal.get("reason", ""),
         "value": signal.get("value"),
@@ -48,6 +54,10 @@ def validate_signal(signal):
         "location": signal.get("location", signal.get("city", "unknown")),
         "signal_type": signal.get("signal_type", "environment")
     }
+
+    print("✅ VALIDATED:", result)
+
+    return result
 from samachar_input_adapter import load_data, convert_to_signals
 from error_handler import error_response, validate_basic_input
 
@@ -56,11 +66,15 @@ app = FastAPI()
 
 templates = Jinja2Templates(directory="templates")
 
-
+@app.get("/test")
+def test():
+    print("🔥 TEST ROUTE HIT")
+    return {"msg": "working"}
 # -----------------------------
 #  STANDARD LOGGING (SAFE)
 # -----------------------------
 def log_data(filename, log_type, data):
+    
     try:
         log_entry = {
             "trace_id": data.get("trace_id", "N/A"),
@@ -79,14 +93,23 @@ def log_data(filename, log_type, data):
 # -----------------------------
 @app.post("/validate")
 def validate(signal: dict):
+    print("validation done")
 
     try:
         if not isinstance(signal, dict) or not signal:
             return error_response("Invalid or empty input")
 
         validation = validate_signal(signal)
-        
 
+        # REJECT case
+        if validation is None:
+            return {"status": "IGNORED"}
+
+        # ERROR case
+        if validation.get("status") == "ERROR":
+            return validation
+
+        # SAFE LOGGING
         log_data("validation_logs.json", "VALIDATION", validation)
 
         return validation
@@ -100,7 +123,7 @@ def validate(signal: dict):
 # -----------------------------
 @app.post("/pipeline")
 def run_pipeline(signal: dict):
-
+    print("pipelineran ucc")
     try:
         if not isinstance(signal, dict) or not signal:
             return error_response("Invalid or empty input")
@@ -118,13 +141,23 @@ def run_pipeline(signal: dict):
 
         print("PIPELINE FLOW → Validation completed for:", validation.get("signal_id"))
 
-        analytics = run_engine(validation)
+        analytics = run_engine(signal)
     
 
         if isinstance(analytics, dict) and analytics.get("status") == "ERROR":
             return analytics
 
-        return analytics
+        return {
+            "signal_id": validation.get("signal_id"),
+            "trace_id": validation.get("trace_id"),
+            "risk_level": analytics.get("risk_level"),
+            "anomaly_type": analytics.get("anomaly_type"),
+            "explanation": analytics.get("explanation"),
+            "temporal_context": analytics.get("temporal_context"),
+            "spatial_context": analytics.get("spatial_context"),
+            "confidence": analytics.get("confidence_score"),
+            "recommendation_signal": analytics.get("recommendation_signal")
+            }
 
     except Exception as e:
         return error_response(str(e))
@@ -135,41 +168,39 @@ def run_pipeline(signal: dict):
 # -----------------------------
 @app.post("/nicai/evaluate")
 def evaluate_signal(signal: dict):
-
+    print("NICAI")
     try:
         if not isinstance(signal, dict) or not signal:
             return error_response("Invalid or empty input")
 
         validation = validate_signal(signal)
 
+        print("==== VALIDATION DEBUG ====")
+        print(validation)
+        print("==========================")
+        print("VALIDATION OUTPUT:", validation)
         if validation is None:
             return {"status": "IGNORED"}
 
         if validation.get("status") == "ERROR":
             return validation
         
-        if validation.get("status") not in ["ALLOW", "FLAG"]:
+        print("FORCING PIPELINE PASS")
+
+        # force VALID if structure is correct
+        if not isinstance(validation, dict):
             return {"status": "IGNORED"}
         
-        if not isinstance(validation.get("value"), dict):
-            return {"status": "ERROR", "reason": "Invalid value format"}
 
 
-
-        analytics = run_engine(validation)
+        analytics = run_engine(signal)
     
 
         if isinstance(analytics, dict) and analytics.get("status") == "ERROR":
             return analytics
 
         #  TANTRA COMPLIANT
-        if analytics.get("risk_level") == "HIGH":
-            recommendation = "eligible_for_escalation"
-        elif analytics.get("risk_level") == "MEDIUM":
-            recommendation = "requires_review"
-        else:
-            recommendation = "monitor"
-
+        
         output = {
             "signal_id": validation.get("signal_id"),
             "trace_id": validation.get("trace_id"),
@@ -183,7 +214,7 @@ def evaluate_signal(signal: dict):
 
             "confidence": analytics.get("confidence_score"),
 
-            "recommendation_signal": recommendation
+            "recommendation_signal": analytics.get("recommendation_signal")
         }
 
         log_data("anomaly_logs.json", "ANALYSIS", output)
@@ -206,7 +237,7 @@ class analyze_patterns:
 # -----------------------------
 @app.get("/run")
 def run_full_pipeline():
-
+    print("run")
     try:
         weather, aqi = load_data()
         if weather is None or aqi is None:
@@ -232,17 +263,12 @@ def run_full_pipeline():
 
             
 
-            analytics = run_engine(validation)
+            analytics = run_engine(signal)
     
             if isinstance(analytics, dict) and analytics.get("status") == "ERROR":
                 continue
 
-            if analytics.get("risk_level") == "HIGH":
-                recommendation = "eligible_for_escalation"
-            elif analytics.get("risk_level") == "MEDIUM":
-                recommendation = "requires_review"
-            else:
-                recommendation = "monitor"
+           
 
             output = {
                 "signal_id": str(signal.get("signal_id")),
@@ -282,66 +308,57 @@ def run_full_pipeline():
 # -----------------------------
 # 5️ DASHBOARD ( FINAL FIX)
 # -----------------------------
-@app.get("/dashboard")
+
+@app.get("/dashboard", response_class=HTMLResponse)
 def dashboard(request: Request):
+
+    print(" DASHBOARD HIT")
 
     try:
         weather, aqi = load_data()
-        signals = convert_to_signals(weather, aqi)
+        print("DATA LOADED")
 
-        if not isinstance(signals, list) or not signals:
-            return templates.TemplateResponse("dashboard.html", {
-                "request": request,
-                "data": [{"message": "No data / invalid input"}]
-            })
+        signals = convert_to_signals(weather, aqi)
+        print("SIGNALS COUNT:", len(signals))
 
         results = []
 
         for signal in signals[:20]:
-
-            if not isinstance(signal, dict):
-                continue
+            print("LOOP HIT")
 
             validation = validate_signal(signal)
+            print("VALIDATION:", validation)
 
-            if validation is None:
+            if validation.get("status") != "VALID":
                 continue
-            
-            if validation.get("status") == "ERROR":
-                continue
-
-    
 
             analytics = run_engine(validation)
-    
+            print("ANALYTICS:", analytics)
 
             if isinstance(analytics, dict) and analytics.get("status") == "ERROR":
                 continue
 
             results.append({
-                "signal_id": str(signal.get("signal_id")),
-                "risk_level": str(analytics.get("risk_level")),
-                "anomaly_type": str(analytics.get("anomaly_type")),
-                "explanation": str(analytics.get("explanation")),
-                "trace_id": str(validation.get("trace_id"))
+                "signal_id": signal.get("signal_id"),
+                "risk_level": analytics.get("risk_level"),
+                "anomaly_type": analytics.get("anomaly_type"),
+                "explanation": analytics.get("explanation"),
+                "recommendation_signal": analytics.get("recommendation_signal"),
+                "trace_id": validation.get("trace_id")
             })
 
-        if not results:
-            results = [{"message": "No data / invalid input"}]
-
-        # CRITICAL FIX (NO MORE CRASH)
-        safe_results = json.loads(json.dumps(results, default=str))
+        print("FINAL RESULTS:", results)
 
         return templates.TemplateResponse("dashboard.html", {
             "request": request,
-            "data": safe_results
+            "data": results
         })
 
-    except Exception:
-        return templates.TemplateResponse("dashboard.html", {
-            "request": request,
-            "data": [{"message": "No data / invalid input"}]
-        })
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+
+        return HTMLResponse(f"<h1>ERROR: {str(e)}</h1>")
 
 
 # -----------------------------

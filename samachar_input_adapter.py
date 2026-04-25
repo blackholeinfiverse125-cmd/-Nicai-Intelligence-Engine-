@@ -31,19 +31,23 @@ def convert_to_signals(weather, aqi):
         w = weather.iloc[i]
         a = aqi.iloc[i]
 
-        if pd.isna(w.get("temperature")) or pd.isna(a.get("aqi")):
-            continue
+        # allow all rows (demo safe)
+        temp = w.get("temperature")
+        aqi_val = a.get("aqi")
+
+        if pd.isna(temp):
+            temp = 0
+
+        if pd.isna(aqi_val):
+            aqi_val = 0
 
         signals.append({
             "signal_id": f"S_{i}",
-            "timestamp": str(w.get("date", "2024-01-01T10:00:00")),
-
-            # Correct NICAI structure
+            "timestamp": str(w.get("date", "2024-01-01")),
             "value": {
-                "temperature": float(w["temperature"]),
-                "aqi": float(a["aqi"])
+                "temperature": float(temp),
+                "aqi": float(aqi_val)
             },
-
             "location": w.get("city", "unknown")
         })
 

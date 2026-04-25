@@ -7,6 +7,8 @@ def generate_error_trace_id(message):
 
 
 def error_response(reason, trace_id=None):
+    reason = str(reason)  #  ensures no crash if exception passed
+
     return {
         "status": "ERROR",
         "reason": reason,
@@ -24,7 +26,12 @@ def validate_basic_input(data):
     if not isinstance(data, (list, dict)):
         return error_response("Input must be list or dict")
 
-    if isinstance(data, list) and len(data) == 0:
-        return error_response("Empty input list")
+    if isinstance(data, list):
+        if len(data) == 0:
+            return error_response("Empty input list")
+
+    if isinstance(data, dict):
+        if len(data) == 0:
+            return error_response("Empty input object")  # ✅ NEW
 
     return None

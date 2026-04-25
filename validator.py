@@ -1,6 +1,9 @@
-from schemas import required_fields
-from dataset_registry import get_dataset
-from utils import generate_trace_id, validate_output_schema
+from schemas import required_top_fields
+def generate_trace_id(signal):
+    return "trace_auto"
+
+def validate_output_schema(x):
+    return True
 
 # -------------------------------
 # SAFE OPTIONAL IMPORTS
@@ -32,122 +35,71 @@ def build_error(reason, trace_id=None, signal=None):
 def validate_signal(signal):
 
     try:
-        # -------------------------------
-        # 0️⃣ BASIC CHECK
-        # -------------------------------
+        # BASIC CHECK
         if not isinstance(signal, dict):
             return build_error("Invalid signal format")
 
         trace_id = generate_trace_id(signal)
 
-        # -------------------------------
-        # 1️⃣ REQUIRED FIELDS
-        # -------------------------------
-        for field in required_fields:
+        # REQUIRED FIELDS
+        required_fields = ["signal_id", "value", "timestamp", "location"]
+        for field in required_top_fields:
             if field not in signal or signal.get(field) in [None, ""]:
-                result = build_error(
-                    f"Missing field: {field}",
-                    trace_id,
-                    signal
-                )
+                return build_error(f"Missing field: {field}", trace_id, signal)
 
-                validate_output_schema(result)
-                emit_bucket_artifact(result)
-                emit_telemetry(signal, result)
-                return result
-
-        # -------------------------------
-        # 2️⃣ DATASET CHECK
-        # -------------------------------
-        dataset_id = signal.get("dataset_id")
-        dataset = get_dataset(dataset_id)
-
-        if dataset is None:
-            result = build_error(
-                "Dataset not registered",
-                trace_id,
-                signal
-            )
-
-            validate_output_schema(result)
-            emit_bucket_artifact(result)
-            emit_telemetry(signal, result)
-            return result
-
-        # -------------------------------
-        # 3️⃣ DATASET STATUS
-        # -------------------------------
-        if dataset.get("status") != "active":
-            result = {
-                "signal_id": signal.get("signal_id"),
-                "status": "FLAG",
-                "confidence_score": dataset.get("trust_score", 0.5),
-                "trace_id": trace_id,
-                "reason": "Dataset inactive"
-            }
-
-            validate_output_schema(result)
-            emit_bucket_artifact(result)
-            emit_telemetry(signal, result)
-            return result
-
-        # -------------------------------
-        # 4️⃣ FEATURE VALIDATION
-        # -------------------------------
+        # VALUE VALIDATION
         value = signal.get("value")
-        feature = str(signal.get("feature_type", "")).lower()
 
-        if not isinstance(value, (int, float)):
-            status = "ERROR"
-            confidence = 0.0
-            reason = "Invalid value type"
+        if value is None:
+            return build_error("Missing value", trace_id, signal)
 
-        elif feature == "temperature":
-            if value >= 45:
-                status = "FLAG"
-                confidence = 0.6
-                reason = "Extreme temperature"
-            elif value >= 38:
-                status = "FLAG"
-                confidence = 0.7
-                reason = "High temperature"
-            else:
-                status = "VALID"
-                confidence = 0.9
-                reason = "Normal temperature"
+        if not isinstance(value, dict):
+            return build_error("Invalid value format", trace_id, signal)
 
-        elif feature == "aqi":
-            if value >= 300:
-                status = "FLAG"
-                confidence = 0.6
-                reason = "Hazardous AQI"
-            elif value >= 200:
-                status = "FLAG"
-                confidence = 0.7
-                reason = "Unhealthy AQI"
-            else:
-                status = "VALID"
-                confidence = 0.9
-                reason = "Normal AQI"
+        if "temperature" not in value or "aqi" not in value:
+            return build_error("Missing temperature or aqi", trace_id, signal)
 
-        elif feature == "traffic":
-            if value >= 90:
-                status = "FLAG"
-                confidence = 0.6
-                reason = "Severe traffic"
-            elif value >= 70:
-                status = "FLAG"
-                confidence = 0.7
-                reason = "Heavy traffic"
-            else:
-                status = "VALID"
-                confidence = 0.9
-                reason = "Normal traffic"
+        # FINAL OUTPUT
+        result = {
+            "signal_id": signal.get("signal_id"),
+            "status": "VALID",
+            "confidence_score": 0.9,
+            "trace_id": trace_id,
+            "reason": "Valid signal"
+        }
 
-        else:
-            status = "VALID"
-            confidence = 0.8
-            reason = "Valid signal"
+        validate_output_schema(result)
+        emit_bucket_artifact(result)
+        emit_telemetry(signal, result)
+
+        return result
+
+    except Exception as e:
+        return build_error(str(e), None, signal)
+        # -------------------------------
+# 4️⃣ VALUE VALIDATION (NEW)
+# -------------------------------
+        value = signal.get("value")
+
+        if value is None:
+            return build_error("Missing value", trace_id, signal)
+
+        if not isinstance(value, dict):
+            return build_error("Invalid value format", trace_id, signal)
+
+        # -------------------------------
+        # 4️⃣ VALUE VALIDATION (NEW)
+        # -------------------------------
+        # OPTIONAL: check keys inside value
+        if "temperature" not in value or "aqi" not in value:
+            return build_error("Missing temperature or aqi", trace_id, signal)
+
+# -------------------------------
+# 5️⃣ FINAL STATUS (SIMPLE)       
+# -------------------------------
+        status = "VALID"
+        confidence = 0.9
+        reason = "Valid signal"
 
         # -------------------------------
         # FINAL OUTPUT

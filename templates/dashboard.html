@@ -1,0 +1,59 @@
+<html>
+<head>
+    <title>NICAI Dashboard</title>
+    <style>
+        body { font-family: Arial; }
+        table { border-collapse: collapse; width: 100%; }
+        th, td { border: 1px solid black; padding: 8px; text-align: left; }
+        th { background-color: #333; color: white; }
+        tr:nth-child(even) { background-color: #f2f2f2; }
+    </style>
+    <script>
+    async function sendAction(trace_id, action_type) {
+        await fetch("/action", {
+            method: "POST",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({
+                trace_id: trace_id,
+                action_type: action_type
+            })
+        });
+
+        alert("Action logged successfully!");
+    }
+    </script>
+</head>
+
+<body>
+
+<h2>NICAI Intelligence Dashboard</h2>
+
+<table>
+    <tr>
+        <th>ID</th>
+        <th>Risk</th>
+        <th>Type</th>
+        <th>Explanation</th>
+        <th>Recommendation</th>
+        <th>Action</th>
+    </tr>
+
+    {% for row in data %}
+    <tr>
+        <td>{{ row.signal_id }}</td>
+        <td>{{ row.risk_level }}</td>
+        <td>{{ row.anomaly_type }}</td>
+        <td>{{ row.explanation }}</td>
+        <td>{{ row.recommendation_signal }}</td>
+
+        <td>
+            <button onclick="sendAction('{{ row.trace_id }}', '{{ row.recommendation_signal }}')">
+                {{ (row.recommendation_signal or "monitor").replace("_", " ").title() }}
+            </button>
+        </td>
+    </tr>
+    {% endfor %}
+</table>
+
+</body>
+</html>

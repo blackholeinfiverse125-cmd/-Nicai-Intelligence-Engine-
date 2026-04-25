@@ -153,7 +153,9 @@ class SanskarEngine:
     
         return f"{anomaly} detected in {spatial} with {temporal} trend due to {reason_text}."
     
-    
+def analyze_patterns(self, results):
+    """Instance method that delegates to module-level implementation."""
+    return _analyze_patterns_impl(results)
     
     '''import json
 import hashlib
@@ -431,4 +433,39 @@ def detect_zone(lat, lon):
         return error_response(str(e))'''
     
 #applyed the multi-signal log
+
+
+# =========================================================
+# STANDALONE FUNCTIONS FOR IMPORT
+# =========================================================
+# Use the module-level function directly (defined at line 461)
+def analyze_patterns(results):
+    """Standalone function to analyze patterns from results."""
+    # Call the module-level function directly
+    import types
+    return _analyze_patterns_impl(results)
+
+# Module-level implementation (moved outside class)
+def _analyze_patterns_impl(results):
+    """Module-level pattern analysis implementation."""
+    try:
+        total = len(results)
+        high = sum(1 for r in results if r.get("risk_level") == "HIGH")
+        medium = sum(1 for r in results if r.get("risk_level") == "MEDIUM")
+        low = sum(1 for r in results if r.get("risk_level") == "LOW")
+
+        return {
+            "pattern_id": "pattern_auto",
+            "count": total,
+            "type": "risk_distribution",
+            "summary": f"HIGH: {high}, MEDIUM: {medium}, LOW: {low}"
+        }
+
+    except Exception as e:
+        return {
+            "pattern_id": "error",
+            "count": 0,
+            "type": "error",
+            "summary": str(e)
+        }
 
